@@ -1,0 +1,865 @@
+---
+title: "MSE_Inverts_Package"
+author: "Travis Bell"
+date: "`r Sys.Date()`"
+output: 
+  pdf_document:
+    highlight: zenburn
+    toc: yes 
+---
+
+# Installation
+
+This tutorial was adapted from materials developed by Tom Carruthers for the 
+PBS Inverts Workshop, supplemented with information from the OpenMSE website 
+(https://openmse.com/).
+
+## Software
+
+### Installing R 
+
+Download R and Rstudio from the software center on DFO computers. Once 
+installed, open Rstudio.
+
+##  Basic Installation
+
+To begin, install the required openMSE packages from CRAN and GitHub by running 
+the following code in your R console.
+```{r install, echo=TRUE, results='hide', message=FALSE, warning=FALSE, eval=FALSE}
+# Install 'remotes' (required for installing packages from GitHub)
+install.packages('remotes')
+
+# Install 'openMSE'
+install.packages('openMSE') 
+
+# Install 'MSEtool' from GitHub
+remotes::install_github('blue-matter/MSEtool')
+```
+- **Remotes**: Installs the remotes package, which is required for 
+installing packages directly from GitHub.  
+- **OpenMSE**: Installs the openMSE package from CRAN.   
+- **MSEtool**: Installs the MSEtool package from the 
+Blue Matter GitHub repository.  
+
+If prompted to update packages, enter '1' to update all.
+
+## Check Basic Installation
+
+Always check the versions of these packages after installation      
+```{r version check, echo=TRUE, results='hide', message=FALSE, warning=FALSE}
+packageVersion('openMSE')
+packageVersion('MSEtool')
+packageVersion('SAMtool')
+```
+
+Run a simple test to insure everything is installed correctly                     <!-- Add png's back in for this chunk of the graphs -->
+```{r package test, results='hide', echo=TRUE, message=FALSE, warning=FALSE,}
+library(openMSE)
+setup()
+MSE <- runMSE(MPs = c("AvC", "matlenlim")
+              )
+```
+
+```{r test plot, echo=TRUE, eval=FALSE}
+plot(MSE)
+```
+
+```{r test plot screenshots, echo=FALSE, fig.show='hold', out.width='32%'}
+knitr::include_graphics(c(
+  "Images/test_MSE_projection_year.png",
+  "Images/test_f_fmsy_b_bmsy.png",
+  "Images/test_final.png"
+))
+```
+
+If these plots get generated, than everything is working.
+
+## Inverts R Packages 
+
+Install the custom Inverts packages
+```{r install inverts packages, echo=TRUE, results='hide', message=FALSE, warning=FALSE}
+install.packages(c('snow', 'snowfall')) # dependencies
+
+remotes::install_github(c('blue-matter/Inverts',
+                          'blue-matter/Inverts.GD',
+                          'blue-matter/Inverts.MC',
+                          'blue-matter/Inverts.GSU',
+                          'blue-matter/Inverts.RSC')
+                        )
+```
+
+# Reference Points
+
+## Libraries
+
+Load the following packages
+```{r load packages, echo=TRUE, results='hide', message=FALSE, warning=FALSE}
+library(openMSE)
+library(Inverts)
+library(Inverts.GSU)
+library(Inverts.GD)
+library(Inverts.MC)
+library(Inverts.RSC)
+library(dplyr)
+```
+**library()**: Loads installed packages into the current R session. Note that 
+packages must be loaded each session before they can be used.
+
+## Historical Reconstruction
+
+Within the Inverts packages, there are input objects that contain information 
+needed for each site and species
+```{r objs list,  echo=TRUE, message=FALSE, warning=FALSE}
+objs('In')
+```
+Each name returned (In.GD.1, In.MC.E, etc...) is a list containing three 
+important slots:  
+
+- **SA**: Unique identifier for the object    
+- **OM**: An Operating Model containing the biological parameters     
+- **RCMdata**: The observed data      
+  
+Each input object represents a specific location and species. The species codes
+are as follows:  
+
+- **GD**: Geoduck    
+- **MC**: Manilla Clam    
+- **GSU**: Green Sea Urchin     
+- **RSC**: Red Sea Cucumber   
+  
+Use View(In.GD.1) (View(x) for any of the listed objects) in an active R session
+to open the data viewer and explore the contents of an "In" object. The viewer 
+lists the object’s slots; expand any slot by clicking the blue arrow to reveal 
+nested lists, data frames, and individual values. This is a quick, visual way to 
+inspect the OM and its embedded RCMdata.
+```{r view, eval=FALSE, echo=TRUE}
+View(In.MC.C)
+```
+
+```{r add image, echo=FALSE, out.width='60%', fig.align='center'}
+knitr::include_graphics("Images/View_In_MC_C.png")
+
+```
+  
+Another way to view this information, in a quicker, more concise fashion, call 
+the same info using the str() function. This prints the results into your 
+console rather than opening the viewer window.
+```{r list of In.MC.C, echo=TRUE, message=FALSE, warning=FALSE}
+str(In.MC.C, max.level = 1)
+```
+In.MC.C is an input object of class "In", that contains: a metadata slot (CMA), 
+the Operating Model with 94 slots, and the RCMdata with 28 slots.  
+  
+Using the same str() function, it can also call specific information within the 
+slots of the input object. For example, run the following code to view the data 
+stored within the Operating Model.
+```{r str(In.MC.C$OM), eval=FALSE, echo=TRUE, message=FALSE, warning=FALSE}
+str(In.MC.C$OM)
+```
+  
+If you would like a visual description about the location, K value, Linf values, 
+and years, you can open a map containing information about any specific 
+input object by using the about() function.
+```{r about(In.MC.C), echo=TRUE, message=FALSE, warning=FALSE, out.width='60%', fig.align='center'}
+about(In.MC.C)
+```
+  
+These objects then need to be conditioned. You can choose which input object 
+from the list above to use, or follow along with the example. In.MC.C will be 
+used as the input object.  
+  
+To learn more about each conditioning approach, open the help pages by using the 
+following code.
+```{r cond. help windows, echo=TRUE, message=FALSE, warning=FALSE}
+?cond.MC
+?cond.GD
+?cond.GSU
+?cond.RSC
+```
+  
+These help pages describe species-specific functions (cond.MC, cond.GD, 
+cond.GSU, cond.RSC) that condition Operating Models (OMs) to observed data using 
+the Rapid Conditioning Model (RCM) from the OpenMSE framework. To learn more
+about this model, run the following code.
+```{r ?RCM, echo=TRUE, message=FALSE, warning=FALSE}
+?RCM
+```
+  
+Each function takes an input object (e.g., In.MC.C, In.GD.19) containing both 
+biological parameters and historical data, then fits the model to reproduce 
+observed catch, species composition data, and survey abundance indices. The 
+result is a calibrated OM ready for projections in MSE analyses. Without 
+conditioning, the OM parameters might not match real-world observations.  
+  
+Choose an input object to be conditioned by using the cond.MC function, along 
+with the desired number of simulations. It's important to run a high number
+of simulations to accurately represent uncertainties within the data. This 
+will take longer to run, using lower numbers will increase the processing 
+time when you are running tests.
+```{r fitting_In.MC.C, eval=FALSE, echo=TRUE, message=FALSE, warning=FALSE}
+fit.MC.C = cond.MC(In.MC.C, sims = 1000)
+```
+
+```{r fit.MC.C, echo=FALSE, message=FALSE, warning=FALSE}
+fit.MC.C <- readRDS("fit.MC.C.rds")
+```
+This function will condition any of the input objects listed above, along with 
+the number of desired simulations. If you want to view this code in more detail, 
+you can run the View() function to bring up the viewer window.
+```{r View(cond.MC), eval=FALSE, echo=TRUE, message=FALSE, warning=FALSE}
+View(cond.MC)
+```
+  
+In summary, this function takes an input object (in this case it is In.MC.C) 
+containing OM and RCM input data, the OM contains biological data such as fleet 
+(catch) and Index (survey) data, the RCMdata describes observed data, and fits 
+the OM to the RCM observation model, removes poor fits, and returns the fitted 
+RCM object with an @OM slot containing the conditioned OM ready for simulation.
+  
+Plot the fit of the model.
+```{r plot_fit.MC.C, echo=TRUE, message=FALSE, warning=FALSE}
+plot(fit.MC.C)
+```
+This creates an HTML page within your browser showing the Operating Model 
+Conditioning Report for the input object. It contains multiple graphs created 
+from the Rapid Conditioning Model (RCM).
+  
+Then, generate a historical reconstruction using the conditioned model we just
+created, then plot it to view the reconstruction within another HTML page.
+```{r Hist, echo=TRUE, message=FALSE, warning=FALSE, results='hide' }
+Hist.MC.C = Simulate(fit.MC.C@OM)
+plot(Hist.MC.C)
+```
+The Simulate function runs historical simulations (past up-to-present) for the 
+OM that was given to it. When running this function, it takes the conditioned 
+OM from cond.MC, uses the OM's parameters (biology, recruitment, fleets, catch 
+histories, number of replicates, etc...) to simulate the historical data and 
+observations for each replicate. As before, running "?Simulate" will bring up a 
+help page for further information about this function, Or use the View(Simulate)
+function for a detailed view of the code.
+
+## Use Inverts functions to visualize reference points
+
+The Ref.Points function is used to plot the reference points. To learn more 
+about how this function works, run the following code.
+```{r Refpoints, eval=FALSE, echo=TRUE, message=FALSE, warning=FALSE}
+?Ref.Points
+View(Ref.Points)
+```
+```{r, eval=FALSE, echo=TRUE, message=FALSE, warning=FALSE}
+Ref.Points(
+  Hist,
+  plot = T,
+  p = c(0.05, 0.25, 0.5, 0.75, 0.95),
+  B0ref = c(0.2, 0.4),
+  BMSYref = c(0.5, 1.0)
+)
+```
+
+The Ref.Points function contains a few variables that are all set to default
+values.  
+- **Hist**: a Hist object created from the output of running Simluate(OM). It contians 
+the simulated historical trends of spawning biomass, fishing mortality, and other
+biological data.    
+- **Plot**: By default this variable is set to TRUE to display the plots. Setting this
+to FALSE will only give the numerical summaries.    
+- **p**: A numeric vector fo percentiles to display on the plots. The defaults are set
+to show the 5th, 25th, 50th, 75th, and 95th percentiles.  
+- **B0ref**: A numeric vector of reference levels expressed as fractions of 
+unfished spawning biomass(SSB0). The default values are 0.2 and 0.4, which are
+represented by horizontal lines on the plot at 20% and 40% of unfished biomass.  
+- **BMSYref**: a numeric vector of reference levels expressed as fractions of 
+spawning biomass at MSY (SSBMSY). The default values are 0.5 and 1.0 which are 
+represented by horizontal lines at 50% and 100% of SSBSMY.  
+
+Ref.points summarizes historical biomass and exploitation rate reference points
+from a "Hist" object, which was the output of the previous "Simulate" function.
+This computes and plots quantiles for biomass and fishing mortality (F) over 
+time. Then, reference lines are drawn at chosen fractions of unfished 
+biomass(B0) and biomass at MSY (BMSY). This will visually show the probability 
+that the stock was above or below management reference levels through the 
+historical period.
+  
+Use the Ref.Points function to plot the reference points, and store
+the output.
+```{r Ref_Hist, echo=TRUE, message=FALSE, warning=FALSE, out.width='60%', fig.align='center'}
+RP.MC.C = Ref.Points(Hist.MC.C)
+```
+The graph has three stacked panels plotted against historical year on the 
+x-axis.  
+
+**Top panel**: The y-axis on the left represents Spawning Stock Biomass over 
+unfished Spawning Stock Biomass (SSB/SSB0). The solid blue line represents the 
+median of SSB/SSB0 over time. The bands of blue that extend on either side of 
+the median line are the quantile bands, showing the uncertainty across the 
+replicates. The horizontal red dashed line are the reference levels shown as a 
+fraction of SSB0. The solid red line shows the probability the median is below 
+a reference level for each year. This line is indexed to the y-axis on the right 
+hand side of the panel.  
+
+**Middle panel**: The y-axis on the left represents Spawning Stock Biomass over
+Spawning Stock Biomass at Maximal Sustainable Yield (SSB/SSBMSY). Same as the 
+top panel, the blue line and shaded areas show the median and the associated 
+uncertainties across replicates. The red dashed lines show the reference levels 
+as a fraction of SSB0. The red solid line shows the probability the median is 
+below a reference level for each year. This line is also indexed to the y-axis 
+on the right hand side of the panel.  
+
+**Bottom panel**: The y-axis on the left represents Fishing Mortality over 
+Fishing Mortality at Maximal Sustainable Yield (F/FMSY). The blue median line 
+and shaded quantile bands represent simulated fishing mortality over time 
+relative to FMSY. The horizontal red dashed line show the reference point 
+where F = FMSY (1.0). The solid red line shows the probability that F is below 
+the reference each year. This line is also indexed to the y-axis on the right 
+hand side of the panel.  
+  
+In a similar line of code, create the status histogram, and store the 
+output.
+```{r Status plot, echo=TRUE, message=FALSE, warning=FALSE, out.width='60%', fig.align='center'}
+ST.MC.C = Status(Hist.MC.C)
+```
+```{r view status, eval=FALSE, echo=TRUE, message=FALSE, warning=FALSE}
+?Status
+View(Status)
+```
+This function visualizes the current stock status by showing histograms of 
+spawning biomass(SSB) and fishing mortality(F) relative to the management 
+reference levels. This takes a "Hist" object, the output from "Simulate" 
+earlier, and creates bar plots showing the distribution across replicates in the 
+most recent year in the data of SSB relative to unfished and to SSBMSY and F 
+relative to F0.1 and to FMSY.  
+
+**Top left panel**: This panel shows that most of replicates have about 40-45% 
+of unfished SSB. This is well above the lower reference point of 0.2B0, which 
+we can see on the previous graph, telling us that in most cases the stock is 
+not depleted down to that critical level.  
+
+**Top right panel**: This panel shows that a large fraction of replicates have 
+SSB greater than or equal to SSBMSY (greater than or equal to 1). This means 
+that the median biomass is at or above MSY in 2023, implying the stock is likely 
+above the MSY biomass reference point in most replicates.  
+
+**Bottom left panel**: This panel shows that the fishing pressure in 2023 is 
+much less than the F0.1 reference point in most replicates. This means fishing 
+pressure is low relative to that precautionary reference.  
+
+**Bottom right panel**: This panel shows that F in 2023 is well below FMSY 
+(less than one) in most replicates, which suggests fishing pressure is below the 
+reference point in all situations.    
+  
+
+To plot a DFO status figure, use the DFO_status() function
+```{r dfo status hist, echo=TRUE, message=FALSE, warning=FALSE, out.width='60%', fig.align='center'}
+DFO_status(Hist.MC.C)
+```
+The DFO status plot represents the DFO precautionary approach (for more 
+information on this approach visit: 
+https://www.dfo-mpo.gc.ca/reports-rapports/regs/sff-cpd/precaution-eng.htm).  
+  
+In this graph, each grey dot is one simulation of the stock state in 2023 with 
+the cross showing the median. The solid line is the 50% uncertainty region for 
+SB/SBMSY and F/FMSY with the dashed line representing 90%. The vertical bands 
+mark the DFO stock status regions (critical, cautious, healthy) based on 
+spawning biomass. The percentages printed within these regions are showing the 
+fractions of each simulations within each region. Since 95.2% fall in to the 
+healthy zone, along with the median and the uncertainty regions, this 
+conditioned model most simulated outcomes in 2023 imply biomass at or above 
+SSBMSY and fishing mortality below FMSY. **Result**: low risk stock for 2023.  
+  
+  
+## Compare among regions
+
+To compare across regions, create and store 3 lists, the first containing the 
+4 regions to compare.
+```{r compare regions, echo=TRUE, message=FALSE, warning=FALSE}
+Ins = list(In.MC.C, In.MC.D, In.MC.E, In.MC.F)
+Fits = lapply(Ins, cond.MC, sims=24)
+Hists = lapply(Fits, function(x)Simulate(x@OM))
+```
+The first list, "Ins", contains four sites (the OM/RCM input objects) that we want to compare. These
+are: "In.MC.C", "In.MC.D", "In.MC.E", "In.MC.F". The list is created by using 
+the list() function.  
+The second list, "Fits", contains the conditioned RCM objects returned by cond.MC for each site.
+The list is created by using the "lapply()" function because we want to apply 
+the cond.MC function to each element of our first list, "Ins", along with the
+argument of sims=24  
+The third list is created again by using "lapply()". This line of code is taking 
+the elements from the list "Fits", extracting their "OM" slot (x@OM), applying 
+the "Simulate" function on this slot, then storing the historical simulation results as "Hist" objects.
+  
+Plot a comparative DFO status plot using the "Hists" list created above.
+```{r dfo status comp, echo=TRUE, message=FALSE, warning=FALSE, out.width='60%', fig.align='center'}
+DFO_status_comp(Hists)
+```
+This comparative graph shows the distribution of Spawning Biomass relative to 
+Spawning Biomass at MSY (SSB/SSBMSY) across multiple operating models 
+(Hist objects). Each OM is represented by a row, creating a horizontal summary 
+of SSB/SSBMSY showing the median, mean, and central intervals of 50%, 90%, 95%. 
+The percentages and vertical shaded zones are in the graph as well, just as 
+they were in the previous graph. This graph shows the central tendency and 
+uncertainty for each OM along with the probability the stock would be classified 
+in each DFO region.
+
+## Working with raw simulation output
+
+The Hist.MC.C object created above contains a variety of biological and 
+management reference points that describe key stock status thresholds. These 
+reference points are stored within the object's Ref slot.
+
+To extract this information, use the @ operator to access the Ref slot, and the 
+$ operator to access the list of reference points:
+```{r all refs, echo=TRUE, message=FALSE, warning=FALSE}
+all_refs = Hist.MC.C@Ref$ReferencePoints
+```
+
+This line saves all of the reference points into a new object called all_refs.
+
+To view the full list of reference points and their values, simply print all_refs:
+```{r print all refs, eval=FALSE, echo=TRUE, message=FALSE, warning=FALSE, results='hide'}
+print(all_refs)
+```
+  
+In addition to reference points, the historical reconstruction object 
+(Hist.MC.C) also contains detailed time series data for key stock 
+measures, including Spawning Biomass—across years and by area.
+
+To extract the spawning biomass time series, use the @ operator to access the 
+TSdata slot, followed by $ to access SBiomass
+```{r sbiomass by area, echo=TRUE, message=FALSE, warning=FALSE}
+SBiomass_by_area = Hist.MC.C@TSdata$SBiomass
+```
+This command saves the spawning biomass values for each year, in each area for 
+each simulation
+  
+Summarize the Spawning Biomass over two areas
+```{r sbiomass, echo=TRUE, message=FALSE, warning=FALSE}
+SBiomass = apply(SBiomass_by_area, 1:2, sum)
+```
+This code applies the sum function to the spawning biomass across both areas. 
+The result is the sum of the spawning biomass across all simulations for each 
+year and each area. Each value in SBiomass represents the total spawning biomass
+in a given year and area, summed across all simulations.
+  
+## Accessing and Using the SSBMSY Reference Point
+
+First, extract the SSBMSY (spawning biomass at maximum sustainable yield) 
+reference point from your historical reconstruction object. This is stored 
+within the ReferencePoints element inside the Ref slot of your Hist.MC.C object:
+```{r ssbmsy, echo=TRUE, message=FALSE, warning=FALSE}
+SSBMSY = Hist.MC.C@Ref$ReferencePoints$SSBMSY
+```
+This command saves the SSBMSY vector to a new object named SSBMSY. This 
+represents the benchmark for assessing stock status relative to the biomass that 
+would produce MSY.
+  
+## Calculating SSB Relative to SSBMSY
+
+To evaluate the current status of the stock, calculate the ratio of spawning 
+biomass to SSBMSY for each year and simulation:
+```{r ssb_ssbmsy, echo=TRUE, message=FALSE, warning=FALSE}
+SSB_SSBMSY =  SBiomass / SSBMSY 
+```
+  
+You can now plot the results to visualize trends in stock status relative to 
+the SSBMSY reference:
+```{r matplot ssb_ssbmsy, echo=TRUE, message=FALSE, warning=FALSE, out.width='60%', fig.align='center'}
+matplot(t(SSB_SSBMSY), type = 'l', ylim = c(0, 3),
+        xlab = "Year", ylab = "SSB / SSBMSY",
+        main = "Spawning Biomass Relative to SSBMSY")
+abline(h = 1, lty = 2, col = "red")  # Add a reference line at SSB/SSBMSY = 1
+```
+Each line represents one simulation trajectory, while the horizontal red dashed
+line represents the MSY benchmark of SSB/SSBMSY = 1.  
+  
+## Comparing Biomass Relative to Unfished Levels (B0)
+
+In addition to evaluating biomass relative to SSBMSY, it's useful to assess 
+stock status compared to the unfished spawning biomass, represented by B0. This 
+comparison shows how depleted or healthy the stock is relative to its 
+theoretical maximum.  
+
+First, extract B0 from your model's reference points:
+```{r b0, echo=TRUE, message=FALSE, warning=FALSE}
+B0 = Hist.MC.C@Ref$ReferencePoints$B0
+```
+  
+Now calculate the ratio of current spawning biomass to B0 for each 
+year/simulation:
+```{r ssb_b0, echo=TRUE, message=FALSE, warning=FALSE}
+SSB_B0 = SBiomass/B0
+```
+This ratio represents how much of the original spawning biomass remains over
+time, across simulations.  
+  
+Visualize the results:
+```{r matplot ssb_b0, out.width='60%', fig.align='center'}
+matplot(t(SSB_B0), type = 'l', ylim = c(0, 0.8),
+        xlab = "Year", ylab = "SSB / B0",
+        main = "Spawning Biomass Relative to Unfished Level")
+abline(h = c(0.2,0.4), lty = 2, col = "red")  
+```
+Each colored line is a simulation, while the two red dashed horizontal lines
+represent the B0 reference points at 20% and 40% SSB/B0.  
+  
+# Control Points and Management Procedures (MPs)
+
+## Effort control Example
+
+This example shows how to simulate and compare alternative fishing effort 
+policies for the Manila clam fishery by adjusting the effort multiplier 
+(CEff.Mult) in different management procedures (MPs).  
+  
+First, review the available options and arguments for the MP.MC function:
+```{r ?MP.MC, echo=TRUE, message=FALSE, warning=FALSE, results='hide'}
+?MP.MC # Opens detailed documentation in the Help pane
+args(MP.MC) # Displays arguments in the console
+```
+
+The parameter CEff.Mult is the multiplier for fishing effort. By modifying it 
+we can create alternative effort controls.  
+
+Create multiple versions of the MP.MC function for different effort levels. This
+example will test three different effort levels(80%, 100%, 120%)
+```{r MP.MC effort levels, echo=TRUE, message=FALSE, warning=FALSE}
+MP.MC.80  <- MP.MC
+MP.MC.100 <- MP.MC
+MP.MC.120 <- MP.MC
+```
+
+Set effort multipliers for the lower and higher effort scenarios.
+Use formals() to change the default value of CEff.Mult in these MPs:
+```{r, eval=FALSE, echo=TRUE, message=FALSE, warning=FALSE}
+formals(MP.MC) # Check the default arguments
+
+# Adjust multipliers
+formals(MP.MC.80)$CEff.Mult = 0.8 
+formals(MP.MC.120)$CEff.Mult = 1.2
+# No change needed for MP.MC.100, the default is 1
+```
+
+R treats these as functions by default. Assign class "MP" so openMSE recognizes 
+them as management procedures:
+```{r, echo=TRUE, message=FALSE, warning=FALSE}
+class(MP.MC.80) <- "MP"
+class(MP.MC.100) <- "MP"
+class(MP.MC.120) <- "MP"
+```
+
+List your available Operating Models (OMs) and select the one for Manila clam 
+(OM.MC.E):
+```{r, echo=TRUE, message=FALSE, warning=FALSE}
+objs('OM') # Lists available OM objects
+# Choose OM.MC.E for this exercise
+```
+
+Simulate the stock's past trajectory under the selected OM:
+```{r, echo=TRUE, message=FALSE, warning=FALSE}
+Hist.MC.E = Simulate(OM.MC.E)
+```
+
+Run the projection under all three MPs to compare their impact:
+```{r, echo=TRUE, message=FALSE, warning=FALSE, results='hide'}
+MSE.Eff.MC.E = Project(Hist.MC.E,
+                       MPs = c("MP.MC.80","MP.MC.100","MP.MC.120"))
+```
+This will track stock and yield trajectories under reduced (80%), standard 
+(100%), and increased (120%) effort scenarios.  
+By adjusting and comparing effort multipliers in your management procedures, 
+you can objectively test the effects of effort control on the stock's status 
+and fishery performance.  
+  
+Then, plot the projections to compare outcomes across three effort levels.
+```{r, echo=TRUE, message=FALSE, warning=FALSE, out.width='60%', fig.align='center'}
+Splot(MSE.Eff.MC.E)
+```
+This plot compares the projected outcomes for the manilla clams stock under the
+three different management procedures.  
+
+  - **MP.MC.80(red)**: 80% of baseline effort   
+  - **MP.MC.100(green)**: 100% effort  
+  - **MP.MC.120(blue)**: 120% effort  
+
+Each column corresponds to one management procedure. Each row represents a key
+performance metric over time, from the year 2025 through 2050.  
+  
+  - Top row(F/FMSY): the ratio of fishing mortality to the FMSY benchmark.
+  Values below 1 mean fishing is below the maximum sustainable yield level.  
+  - Middle row(B/BMSY): the ratio of biomass to the BMSY benchmark.  All 
+  scenarios maintain B/BMSY comfortably above 1 throughout the projection, and 
+  the probability of being above BMSY is 100% in each case.    
+  - Bottom row(Yield): projected catch yield. The percentage label 
+  (e.g., 99.79%) shows the probability of catches staying above their current 
+  levels.  
+  
+Solid lines: The median result across all simulations (the “typical” case)   
+Shaded areas: The 90% uncertainty intervals (range from the 5th to 95th 
+percentile across simulations).    
+Numbers inside the panels: Probabilities of exceeding key benchmarks (like 
+F > FMSY or B > BMSY), making it easy to assess management risk.
+
+## Investigate size limits
+ 
+openMSE provides flexible tools for testing how changing management 
+procedures—like minimum size limits—affect stock outcomes. In this example, you 
+will adjust the minimum legal size for the green sea urchin fishery and compare 
+projected results.  
+
+Start by examining the MP.GSU function and its parameters.
+```{r, echo=TRUE, message=FALSE, warning=FALSE, results='hide'}
+?MP.GSU # Open the help documentation panel
+args(MP.GSU) # List the argument names for MP.GSU
+formals(MP.GSU)$Min.size # Check the current default for minimum size
+```
+  - The help panel provides detailed info about the procedure and its 
+  configurable parameters.   
+  - args() gives a quick summary of the function's signature.  
+  - formals() shows the default or current values of specific parameters.   
+
+To investigate different legal size thresholds, create separate management 
+procedures for each minimum size
+```{r, echo=TRUE, message=FALSE, warning=FALSE}
+MP.GSU.55 <- MP.GSU   # 55 mm
+MP.GSU.60 <- MP.GSU   # 60 mm
+MP.GSU.65 <- MP.GSU   # 65 mm
+```
+This is making every version identical to MP.GSU.
+  
+Change the Min.size slot within each object to match the size you would
+like to test, and change their class to "MP".
+```{r, echo=TRUE, message=FALSE, warning=FALSE}
+formals(MP.GSU.55)$Min.size <- 55
+formals(MP.GSU.60)$Min.size <- 60
+formals(MP.GSU.65)$Min.size <- 65
+
+class(MP.GSU.55) <- "MP"
+class(MP.GSU.60) <- "MP"
+class(MP.GSU.65) <- "MP"
+```
+  
+Create a historical reconstruction using the correct operating model, then 
+project the three separate minimum size limits.
+```{r, echo=TRUE, message=FALSE, warning=FALSE, results='hide'}
+Hist.GSU.12 = Simulate(OM.GSU.12)
+MSE.SL.GSU.12 = Project(Hist.GSU.12,
+                        c("MP.GSU.55", "MP.GSU.60", "MP.GSU.65"))
+```
+  
+Finally, plot the resutls
+```{r, echo=TRUE, message=FALSE, warning=FALSE, out.width='60%', fig.align='center'}
+Splot(MSE.SL.GSU.12)
+```
+This figure compares projected outcomes for the green sea urchin stock under 
+three management procedures, each with a different minimum legal size 
+limit:
+
+- MP.GSU.55 (red): Minimum size limit of 55 mm   
+- MP.GSU.60 (green): Minimum size limit of 60 mm   
+- MP.GSU.65 (blue): Minimum size limit of 65 mm   
+  
+Each column represents one minimum size limit scenario.   
+Each row shows a key fishery performance metric over time (years 2020–2070):   
+
+- **Top row**: F/FMSY shows the ratio of fishing mortality (F) relative to 
+fishing mortality at MSY (FMSY). Values below 1 indicate fishing pressure is 
+below the maximum sustainable yield threshold. All scenarios maintain extremely
+low F/FMSY values, indicating little risk of over fishing.   
+- **Middle row**: B/BMSY shows the ratio of stock biomass (B) relative to the 
+stock biomass at MSY reference point. Higher values indicate a more productive
+population. The probability labels shows the proportion of simulated 
+trajectories staying above BMSY for each scenario. The stricter limits (MP.GSU.65)
+generally maintain higher biomass, while the more relaxed limits (MP.GSU.55) 
+maintain slightly lower biomass.  
+- **Bottom row**: Shows the projected catch (yield) thought time for each 
+scenario. Yield is generally higher with lower size limits, but the proportion 
+of simulations maintaining catch above current levels decreases as size limits 
+are increased.   
+
+**Conclusion**: Increasing the minimum size limit from 55mm to 65mm results
+in a higher probability of keeping biomass above the sustainable BMSY target. 
+Also, it slightly reduces overall yield, reflected in a smaller proportion of 
+simulations exceeding current yield.
+
+## TAC control - fixed harvest rate 
+
+Total Allowable Catch (TAC) can be managed with different control points and 
+harvest rates in openMSE. This example demonstrates how to modify TAC-related 
+parameters in management procedures for geoduck (MP.GD) and explore the impact 
+of varying fixed harvest rates.  
+Begin by examining the parameters within the geoduck management procedure 
+(MP.GD):
+```{r, echo=TRUE, message=FALSE, warning=FALSE}
+?MP.GD
+```
+The help panel details all configurable slots, including those that impact TAC.  
+  
+You can also inspect default values directly:
+```{r, echo=TRUE, message=FALSE, warning=FALSE}
+formals(MP.GD)$C_I.targ    
+formals(MP.GD)$rotation    
+formals(MP.GD)$I_freq     
+formals(MP.GD)$HCR_CP_B
+```
+- C_I.targ: The ratio of catch to index; changing this adjusts the fixed harvest
+rate.  
+- rotation/I_freq/HCR_CP_B: Other controls for how catch, survey effort, and 
+biomass reference points interact within the MP.   
+  
+Generate new MPs that represent different fixed catch-index targets
+```{r, echo=TRUE, message=FALSE, warning=FALSE}
+C_I.targ = c(1, 5, 10) # Define a vector of target catch-index values to test 
+
+# Generate new MP names and create MPs with those fixed rates
+MPs = paste0('MP.GD.CR.',C_I.targ)               
+spawnMP("MP.GD", list(C_I.targ = C_I.targ), MPs)
+
+objs('MP') # Confirm the new MPs were created
+```
+You now have three new management procedures (MP.GD.CR.1, MP.GD.CR.5, 
+MP.GD.CR.10), each with a different fixed harvest rate.  
+  
+For quick testing, subset an operating model (OM) with fewer simulations:
+```{r, echo=TRUE, message=FALSE, warning=FALSE}
+OMs = SubCpars(OM.GD.7, 1:12)  # Set up 12 simulations to speed things up          
+Hist.GD.7 = Simulate(OMs)      # Create the historical reconstruction        
+Hist.GD.7 = Obs_GD(Hist.GD.7)  # Fix the observation error properties
+```
+This sets up the historical foundation for projections.  
+  
+Now run the projections
+```{r, echo=TRUE, message=FALSE, warning=FALSE, results='hide'}
+MSE.CR.GD.7 = Project(Hist.GD.7, MPs)  # Run projections for different harvest rates   
+```
+
+```{r, echo=TRUE, message=FALSE, warning=FALSE, out.width='60%', fig.align='center'}
+Splot(MSE.CR.GD.7)   # Plot projections across TAC levels                  
+
+DFO_tab(MSE.CR.GD.7)[1:3,] # Summarize results in DFO table 
+```
+- Splot() produces graphical summaries of future stock status, fishing mortality, 
+and yield under each TAC policy.  
+- DFO_tab() provides tabular summaries of key performance metrics for each 
+scenario.    
+
+## TAC control - harvest control rules
+
+To explore how different harvest control rules (HCRs) influence stock outcomes, 
+key management procedure parameters can be modified and compared. In this 
+scenario, the GSU in Stat Area 12 is assumed to have a current biomass at double 
+the upper reference point, with fishing pressure set at half of the target 
+exploitation rate.
+```{r, echo=TRUE, message=FALSE, warning=FALSE}
+# Copy the original management procedure
+MP.GSU.HCR = MP.GSU
+
+# Change key slots to set new harvest control rules
+formals(MP.GSU.HCR)$C_I.targ= .5 # Target exploitation rate
+formals(MP.GSU.HCR)$curI_2_target = 2  # When value is 2, implies indices are twice target levels    
+formals(MP.GSU.HCR)$HCR_CP_TAC = c(0,1) # Control points for TAC calculation   
+formals(MP.GSU.HCR)$HCR_CP_B = c(0.4, 0.8) # Lower and upper biomass reference points
+
+# Set the object class so openMSE treats it as a Management Procedure
+class(MP.GSU.HCR) = "MP"
+```
+
+Project future stock dynamics for both the original and the modified 
+management procedures:
+```{r, echo=TRUE, message=FALSE, warning=FALSE, results='hide'}
+# Project outcomes under both control rules
+MSE.HCR.GSU.12 <- Project(Hist.GSU.12, c("MP.GSU.HCR", "MP.GSU"))
+```
+
+Plot the outcomes
+```{r, echo=TRUE, message=FALSE, warning=FALSE, out.width='60%', fig.align='center'}
+Splot(MSE.HCR.GSU.12)
+```
+
+This graph contains three panels: \ 
+
+- **F/FMSY**: Both MPs keep fishing mortality well below FMSY throughout the 
+projection, with P(F>FMSY) = 0% for both. Notably, MP.GSU.HCR (red) sits visibly 
+lower than MP.GSU, reflecting its more conservative C_I.targ = 0.5 setting 
+resulting in reduced fishing pressure. 
+- **B/BMSY**: Both MPs maintain biomass above the target reference level, with 
+MP.GSU.HCR having a slightly higher percentage at 91.81% compared to MP.GSU at 
+89.94%. The lower fishing pressure under MP.GSU.HCR allows biomass to remain 
+higher on average.
+- **Yield**: MP.GSU.HCR only exceeds current catch levels 5.88% of the time, a 
+dramatic reduction compared to MP.GSU at 32.44%. The mean yield trajectory under 
+MP.GSU.HCR (red) trends downward over the projection period, a direct 
+consequence of the more conservative exploitation target.
+
+ 
+# Conclusion
+OpenMSE is a powerful framework for stock assessment and management strategy 
+evaluation, enabling both historical reconstruction and forward projection of 
+fish stocks to inform real-world management decisions. The major benefit is the 
+ability to test varying management strategies and receive immediate feedback on 
+what that may do to the stock in question.  
+  
+This manual has covered the major steps to get you started: from conditioning an 
+operating model on your data, to running closed-loop simulations, to 
+interpreting the results. However, openMSE has many capabilities beyond what is 
+covered here, and the best way to continue learning is simply to use it.   
+  
+I hope this serves as a useful starting point for your work. The openMSE 
+documentation is an excellent resource as you continue to build on what you've 
+learned here.
+
+# References
+- openMSE (https://openmse.com/)
+- Introduction to Stock Assessment (https://www.dfo-mpo.gc.ca/science/species-especes/fisheries-halieutiques/assessment-evaluation/index-eng.html)
+- PBS Inverts Workshop Material from Tom Carruthers (Not sure how this should be cited)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
